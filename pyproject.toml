@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "event-quality-monitor"
+version = "0.1.0"
+description = "Dependency-free event-time streaming telemetry quality monitor"
+requires-python = ">=3.10"
+dependencies = []
+readme = "README.md"
+
+[project.scripts]
+streamquality = "streamquality.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["streamquality*"]
