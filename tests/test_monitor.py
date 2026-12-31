@@ -142,6 +142,29 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(window["alerts"], ["bad_value_rate", "duplicate_rate"])
         self.assertEqual(summary["alerted_windows"], 1)
 
+    def test_summary_uses_weighted_totals_across_watermark_and_final_flush(self):
+        monitor = Monitor(Config(allowed_lateness_seconds=0))
+        monitor.ingest(event("a", 1, None))
+        monitor.ingest(event("a", 2, None))
+        monitor.ingest(event("b", 60, 50))
+        monitor.ingest(event("c", 61, 40))
+        monitor.ingest(event("d", 62, 30))
+        monitor.ingest(event("late", 5))
+        monitor.ingest([])
+        _, summary = monitor.finalize()
+        self.assertEqual(summary["accepted_records"], 5)
+        self.assertEqual(summary["late_records"], 1)
+        self.assertEqual(summary["invalid_records"], 1)
+        totals = summary["quality_totals"]
+        self.assertEqual(totals["observed_events"], 5)
+        self.assertEqual(totals["unique_events"], 4)
+        self.assertEqual(totals["duplicate_events"], 1)
+        self.assertEqual(totals["missing_values"], 1)
+        self.assertEqual(totals["valid_values"], 3)
+        self.assertEqual(totals["bad_value_rate"], 0.25)
+        self.assertEqual(totals["duplicate_rate"], 0.2)
+        self.assertEqual(Monitor().finalize()[0]["quality_totals"]["bad_value_rate"], 0)
+
     def test_minimum_sample_and_strict_threshold(self):
         monitor = Monitor(Config(min_events_for_alert=2, bad_value_rate_threshold=0.5))
         monitor.ingest(event("one", 0, None))

@@ -148,6 +148,10 @@ class Monitor:
         self.closed_windows = 0
         self.alerted_windows = 0
         self.finished = False
+        self.quality_totals = dict.fromkeys(
+            ("observed_events", "unique_events", "duplicate_events", "missing_values",
+             "invalid_values", "out_of_range_values", "valid_values"), 0
+        )
 
     @property
     def watermark(self) -> float | None:
@@ -167,6 +171,8 @@ class Monitor:
             record = self.windows.pop(key).report(self.config, "end_of_input" if final else "watermark")
             self.closed_windows += 1
             self.alerted_windows += bool(record["alerts"])
+            for metric in self.quality_totals:
+                self.quality_totals[metric] += record[metric]
             yield record
 
     def ingest(self, event: Any, line: int | None = None) -> list[dict[str, Any]]:
@@ -238,8 +244,16 @@ class Monitor:
             return []
         self.finished = True
         result = list(self._close_ready(final=True))
+        totals = self.quality_totals
+        bad = totals["missing_values"] + totals["invalid_values"] + totals["out_of_range_values"]
+        quality = {
+            **totals,
+            "bad_value_rate": round(bad / totals["unique_events"], 6) if totals["unique_events"] else 0,
+            "duplicate_rate": round(totals["duplicate_events"] / totals["observed_events"], 6) if totals["observed_events"] else 0,
+        }
         result.append({
             "type": "summary",
+            "quality_totals": quality,
             "input_records": self.input_records,
             "accepted_records": self.accepted_records,
             "late_records": self.late_records,

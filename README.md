@@ -86,6 +86,7 @@ The default window is 60 seconds and lateness allowance is 15 seconds. First-see
 - Duplicate rate = duplicate records / observed records.
 - Alerts use strict greater-than threshold; the minimum sample size applies to the corresponding denominator.
 - Mean/min/max are calculated only over valid, in-range numeric measurements.
+- The final summary includes `quality_totals` across all emitted windows (including earlier watermark closures), with rates calculated from globally summed numerators and denominators, not an average of per-window rates. Rejected and late records stay in separate summary counters.
 
 ## Demo output and interpretation
 
