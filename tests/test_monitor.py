@@ -138,6 +138,18 @@ class QualityTests(unittest.TestCase):
         self.assertEqual(rows[-1]["invalid_records"], 1)
         self.assertEqual(rows[-1]["accepted_records"], 1)
 
+    def test_duplicate_json_keys_are_rejected_at_any_depth(self):
+        valid = json.dumps(event("x", 1, 5))
+        ambiguous = [
+            '{"event_id":"one","event_id":"two","source":"A","timestamp":"2099-12-31T23:00:00Z"}',
+            '{"event_id":"one","source":"A","timestamp":"2099-12-31T23:00:00Z","value":{"a":1,"a":2}}',
+        ]
+        output = io.StringIO()
+        self.assertTrue(run(io.StringIO("\n".join([*ambiguous, valid])), output, Config()))
+        rows = [json.loads(line) for line in output.getvalue().splitlines()]
+        self.assertEqual([r["type"] for r in rows], ["rejected", "rejected", "window", "summary"])
+        self.assertEqual(rows[-1]["accepted_records"], 1)
+
     def test_cli_gates_and_prevents_input_overwrite(self):
         valid = json.dumps(event("x", 1, 5)) + "\n"
         cmd = [sys.executable, "-m", "streamquality", "-", "--fail-on-issues"]

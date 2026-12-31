@@ -14,6 +14,16 @@ def reject_json_constant(value: str) -> None:
     raise ValueError(f"invalid JSON constant: {value}")
 
 
+def unique_object(pairs: list[tuple[str, object]]) -> dict:
+    """Reject ambiguous objects rather than silently trusting the last value."""
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError("duplicate JSON object key")
+        result[key] = value
+    return result
+
+
 def run(source: TextIO, output: TextIO, config: Config) -> bool:
     monitor = Monitor(config)
 
@@ -24,7 +34,7 @@ def run(source: TextIO, output: TextIO, config: Config) -> bool:
         if not line.strip():
             continue
         try:
-            event = json.loads(line, parse_constant=reject_json_constant)
+            event = json.loads(line, parse_constant=reject_json_constant, object_pairs_hook=unique_object)
         except (ValueError, RecursionError):
             emit(monitor.invalid_json(line_number))
             continue

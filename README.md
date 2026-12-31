@@ -54,7 +54,7 @@ One JSON object per line:
 | `timestamp` | Yes | ISO 8601 with explicit timezone, normalized to UTC |
 | `value` | No | Numeric measurement; omitted or JSON null is missing |
 
-An invalid envelope or malformed JSON produces a rejection record and is not allowed to advance event time. A valid envelope with an invalid measurement is counted in its window, so bad measurements remain visible. Boolean values are not treated as measurements.
+Duplicate JSON object keys (including nested objects) are rejected to avoid ambiguous envelopes. An invalid envelope or malformed JSON produces a rejection record and is not allowed to advance event time. A valid envelope with an invalid measurement is counted in its window, so bad measurements remain visible. Boolean values are not treated as measurements.
 
 ## Architecture
 
