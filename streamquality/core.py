@@ -42,12 +42,19 @@ class Config:
     bad_value_rate_threshold: float = 0.2
     duplicate_rate_threshold: float = 0.1
     min_events_for_alert: int = 3
+    max_forward_jump_seconds: int | None = None
 
     def __post_init__(self) -> None:
         for field_name, minimum in (("window_seconds", 1), ("allowed_lateness_seconds", 0), ("min_events_for_alert", 1)):
             value = getattr(self, field_name)
             if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
                 raise ValueError(f"{field_name} must be an integer >= {minimum}")
+        if self.max_forward_jump_seconds is not None and (
+            isinstance(self.max_forward_jump_seconds, bool)
+            or not isinstance(self.max_forward_jump_seconds, int)
+            or self.max_forward_jump_seconds < 1
+        ):
+            raise ValueError("max_forward_jump_seconds must be a positive integer")
         if not (finite_number(self.min_value) and finite_number(self.max_value)) or self.min_value > self.max_value:
             raise ValueError("measurement bounds must be finite and ordered")
         for threshold in (self.bad_value_rate_threshold, self.duplicate_rate_threshold):
@@ -181,6 +188,10 @@ class Monitor:
             iso(timestamp - self.config.allowed_lateness_seconds)
         except (ValueError, OverflowError, OSError) as exc:
             return [self.reject(str(exc), line)]
+
+        max_jump = self.config.max_forward_jump_seconds
+        if self.max_timestamp is not None and max_jump is not None and timestamp - self.max_timestamp > max_jump:
+            return [self.reject("event exceeds configured forward timestamp jump", line)]
 
         watermark = self.watermark
         if watermark is not None and end <= watermark:

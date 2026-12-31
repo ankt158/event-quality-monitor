@@ -56,12 +56,13 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--bad-value-threshold", type=float, default=0.2)
     parser.add_argument("--duplicate-threshold", type=float, default=0.1)
     parser.add_argument("--min-events", type=int, default=3)
+    parser.add_argument("--max-forward-jump-seconds", type=int, help="reject excessive forward event-time jumps after first event")
     parser.add_argument("--fail-on-issues", action="store_true", help="exit 2 if alerts or rejected/late records occurred")
     args = parser.parse_args(argv)
     try:
         config = Config(
             args.window_seconds, args.lateness_seconds, args.min_value, args.max_value,
-            args.bad_value_threshold, args.duplicate_threshold, args.min_events,
+            args.bad_value_threshold, args.duplicate_threshold, args.min_events, args.max_forward_jump_seconds,
         )
         if args.input != "-" and args.output != "-":
             from pathlib import Path

@@ -130,7 +130,7 @@ pyproject.toml              optional package metadata
 - Single Python process, in-memory state; no broker, checkpoint/recovery, partitioning, exactly-once transport or persistent dead-letter queue.
 - The watermark is shared across sources; a fast source can close a slow source's windows. A future version could use partition watermarks with idle-source detection.
 - Duplicate ID state is exact but increases with unique events in open windows. Configure window/lateness duration or use bounded approximate data structures at scale.
-- Future-dated but otherwise valid event timestamps can jump the watermark; production ingestion needs timestamp-skew safeguards.
+- Optional `--max-forward-jump-seconds N` rejects event timestamps more than N seconds ahead of the latest accepted event, without shifting the watermark. It is disabled by default and does not validate the first timestamp or wall-clock skew; it can reject legitimate gaps, so choose N based on the feed cadence.
 - Threshold alerts are deterministic rules, not learned anomaly detection. Measurements are synthetic, and there are no production-scale performance claims.
 - Blank lines are ignored. Payloads are expected to be reasonably sized and untrusted producers are not authenticated in this demo.
 

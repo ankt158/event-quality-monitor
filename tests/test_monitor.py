@@ -69,6 +69,20 @@ class EventTimeTests(unittest.TestCase):
         self.assertEqual(monitor.watermark, original)
         self.assertEqual(monitor.ingest(event("b", 17)), [])
 
+    def test_forward_jump_guard_leaves_watermark_and_windows_intact(self):
+        monitor = Monitor(Config(max_forward_jump_seconds=30))
+        monitor.ingest(event("a", 20))
+        original = monitor.watermark
+        self.assertEqual(monitor.ingest(event("skewed", 59))[0]["type"], "rejected")
+        self.assertEqual(monitor.watermark, original)
+        self.assertEqual(monitor.ingest(event("b", 50)), [])
+        self.assertEqual(monitor.ingest(event("c", 17)), [])
+        window, summary = monitor.finalize()
+        self.assertEqual(window["unique_events"], 3)
+        self.assertEqual(summary["invalid_records"], 1)
+        with self.assertRaises(ValueError):
+            Config(max_forward_jump_seconds=0)
+
     def test_timezone_equivalence_and_naive_rejection(self):
         self.assertEqual(parse_timestamp("2026-01-01T12:00:00Z"), parse_timestamp("2026-01-01T17:30:00+05:30"))
         with self.assertRaises(ValueError):
