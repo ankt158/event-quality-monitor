@@ -2,9 +2,12 @@
 from __future__ import annotations
 
 import argparse
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 import json
+import os
+from pathlib import Path
 import sys
+import tempfile
 from typing import TextIO
 
 from .core import Config, Monitor
@@ -45,6 +48,25 @@ def run(source: TextIO, output: TextIO, config: Config) -> bool:
     return bool(monitor.alerted_windows or monitor.invalid_records or monitor.late_records)
 
 
+@contextmanager
+def atomic_output(path: Path):
+    """Publish complete file reports only; leave existing output intact on error."""
+    if path.is_symlink() or (path.exists() and not path.is_file()):
+        raise ValueError("output path must be a regular file, not a symlink or special file")
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent,
+                                         prefix=".streamquality-", delete=False) as output:
+            temporary = Path(output.name)
+            yield output
+            output.flush()
+            os.fsync(output.fileno())
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", help="JSONL path, or '-' for stdin")
@@ -67,13 +89,15 @@ def main(argv: list[str] | None = None) -> int:
             args.bad_value_threshold, args.duplicate_threshold, args.min_events, args.max_forward_jump_seconds, args.max_open_windows, args.max_ids_per_window,
         )
         if args.input != "-" and args.output != "-":
-            from pathlib import Path
-            if Path(args.input).resolve() == Path(args.output).resolve():
+            input_path, output_path = Path(args.input), Path(args.output)
+            if input_path.resolve() == output_path.resolve() or (
+                output_path.exists() and input_path.exists() and input_path.samefile(output_path)
+            ):
                 raise ValueError("input and output paths must differ")
         with (
             nullcontext(sys.stdin) if args.input == "-" else open(args.input, encoding="utf-8")
         ) as source, (
-            nullcontext(sys.stdout) if args.output == "-" else open(args.output, "w", encoding="utf-8")
+            nullcontext(sys.stdout) if args.output == "-" else atomic_output(Path(args.output))
         ) as output:
             issues = run(source, output, config)
         return 2 if args.fail_on_issues and issues else 0

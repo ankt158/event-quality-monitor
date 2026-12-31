@@ -37,7 +37,7 @@ cat data/demo.jsonl | python -m streamquality - --window-seconds 60 \
   --min-events 3 --fail-on-issues
 ```
 
-The demo intentionally contains quality issues, so this last command exits with status 2. By default the command reports issues but returns status 0 on a successful run. Use `--output path.jsonl` to save JSONL instead of stdout.
+The demo intentionally contains quality issues, so this last command exits with status 2. By default the command reports issues but returns status 0 on a successful run. Use `--output path.jsonl` to atomically replace a regular-file report once processing completes (including a completed run with quality-gate exit 2). Failed input/output processing leaves any previous report intact. Input aliases, output symlinks and special files are rejected. Use stdout for incremental streaming; file output is published only at end-of-input.
 
 ## Input contract
 

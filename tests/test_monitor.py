@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import subprocess
 import sys
 import tempfile
@@ -224,6 +225,37 @@ class QualityTests(unittest.TestCase):
             )
             self.assertEqual(proc.returncode, 2)
             self.assertEqual(path.read_text(), valid)
+
+
+class SafeOutputTests(unittest.TestCase):
+    def test_hardlinked_output_cannot_alias_input(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "input.jsonl"
+            dst = Path(tmp) / "alias.jsonl"
+            valid = json.dumps(event("x", 1))
+            src.write_text(valid, encoding="utf-8")
+            os.link(src, dst)
+            proc = subprocess.run([sys.executable, "-m", "streamquality", str(src), "-o", str(dst)],
+                                  capture_output=True)
+            self.assertEqual(proc.returncode, 2)
+            self.assertEqual(src.read_text(), valid)
+
+    def test_atomic_report_preserves_existing_output_on_decode_error(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src = Path(tmp) / "input.jsonl"
+            dst = Path(tmp) / "output.jsonl"
+            src.write_bytes((json.dumps(event("x", 1)) + "\n").encode() * 1000 + b"\xff")
+            dst.write_text("previous report")
+            args = [sys.executable, "-m", "streamquality", str(src), "-o", str(dst)]
+            self.assertEqual(subprocess.run(args, capture_output=True).returncode, 2)
+            self.assertEqual(dst.read_text(), "previous report")
+            self.assertEqual(list(Path(tmp).glob(".streamquality-*")), [])
+            src.write_text("malformed\n")
+            proc = subprocess.run([*args, "--fail-on-issues"], capture_output=True)
+            self.assertEqual(proc.returncode, 2)
+            rows = list(map(json.loads, dst.read_text().splitlines()))
+            self.assertEqual(rows[-1]["type"], "summary")
+            self.assertEqual(rows[-1]["invalid_records"], 1)
 
 
 if __name__ == "__main__":
