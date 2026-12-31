@@ -43,18 +43,18 @@ class Config:
     duplicate_rate_threshold: float = 0.1
     min_events_for_alert: int = 3
     max_forward_jump_seconds: int | None = None
+    max_open_windows: int | None = None
+    max_ids_per_window: int | None = None
 
     def __post_init__(self) -> None:
         for field_name, minimum in (("window_seconds", 1), ("allowed_lateness_seconds", 0), ("min_events_for_alert", 1)):
             value = getattr(self, field_name)
             if isinstance(value, bool) or not isinstance(value, int) or value < minimum:
                 raise ValueError(f"{field_name} must be an integer >= {minimum}")
-        if self.max_forward_jump_seconds is not None and (
-            isinstance(self.max_forward_jump_seconds, bool)
-            or not isinstance(self.max_forward_jump_seconds, int)
-            or self.max_forward_jump_seconds < 1
-        ):
-            raise ValueError("max_forward_jump_seconds must be a positive integer")
+        for field_name in ("max_forward_jump_seconds", "max_open_windows", "max_ids_per_window"):
+            value = getattr(self, field_name)
+            if value is not None and (isinstance(value, bool) or not isinstance(value, int) or value < 1):
+                raise ValueError(f"{field_name} must be a positive integer")
         if not (finite_number(self.min_value) and finite_number(self.max_value)) or self.min_value > self.max_value:
             raise ValueError("measurement bounds must be finite and ordered")
         for threshold in (self.bad_value_rate_threshold, self.duplicate_rate_threshold):
@@ -204,8 +204,23 @@ class Monitor:
                 "watermark": iso(watermark),
                 "line": line,
             }]
-        self.max_timestamp = timestamp if self.max_timestamp is None else max(self.max_timestamp, timestamp)
         key = (source, start)
+        max_ids = self.config.max_ids_per_window
+        if key in self.windows and max_ids is not None:
+            ids = self.windows[key].event_ids
+            if event_id not in ids and len(ids) >= max_ids:
+                return [self.reject("window unique event ID capacity exceeded", line)]
+
+        proposed_max = timestamp if self.max_timestamp is None else max(self.max_timestamp, timestamp)
+        # Evaluate capacity against the watermark the accepted event would establish;
+        # completed windows release their capacity before opening a new one.
+        if key not in self.windows and self.config.max_open_windows is not None:
+            proposed_watermark = proposed_max - self.config.allowed_lateness_seconds
+            retained = sum(w.end > proposed_watermark for w in self.windows.values())
+            if retained >= self.config.max_open_windows:
+                return [self.reject("open window capacity exceeded", line)]
+
+        self.max_timestamp = proposed_max
         if key not in self.windows:
             self.windows[key] = Window(source, start, end)
         self.windows[key].observe(event_id, event.get("value"), self.config)

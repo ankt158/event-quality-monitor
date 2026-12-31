@@ -83,6 +83,26 @@ class EventTimeTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             Config(max_forward_jump_seconds=0)
 
+    def test_capacity_guard_rejects_new_state_but_allows_duplicate_and_releases_capacity(self):
+        monitor = Monitor(Config(allowed_lateness_seconds=0, max_open_windows=1, max_ids_per_window=1))
+        monitor.ingest(event("a", 10))
+        self.assertEqual(monitor.ingest(event("b", 20))[0]["reason"], "window unique event ID capacity exceeded")
+        self.assertEqual(monitor.ingest(event("c", 30, source="B"))[0]["reason"], "open window capacity exceeded")
+        self.assertEqual(monitor.max_timestamp, parse_timestamp(event("a", 10)["timestamp"]))
+        self.assertEqual(monitor.ingest(event("a", 11)), [])
+        closed = monitor.ingest(event("d", 60, source="B"))
+        self.assertEqual(closed[0]["duplicate_events"], 1)
+        self.assertEqual(len(monitor.windows), 1)
+        final, summary = monitor.finalize()
+        self.assertEqual(final["source"], "B")
+        self.assertEqual(summary["invalid_records"], 2)
+        self.assertEqual(summary["accepted_records"], 3)
+
+    def test_capacity_config_requires_positive_integer(self):
+        for kwargs in ({"max_open_windows": 0}, {"max_ids_per_window": True}, {"max_ids_per_window": 1.5}):
+            with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
+                Config(**kwargs)
+
     def test_timezone_equivalence_and_naive_rejection(self):
         self.assertEqual(parse_timestamp("2026-01-01T12:00:00Z"), parse_timestamp("2026-01-01T17:30:00+05:30"))
         with self.assertRaises(ValueError):
